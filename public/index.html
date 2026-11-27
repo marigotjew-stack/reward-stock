@@ -47,7 +47,6 @@ td,th{padding:.7rem .9rem;text-align:left} tbody tr{border-top:1px solid #ece8dc
 </style>
 </head>
 <body class="min-h-screen">
-
 <div class="max-w-6xl mx-auto p-4 sm:p-8">
   <header class="flex flex-wrap items-center justify-between gap-4 mb-6">
     <h1 class="text-3xl">คลังของรางวัล</h1>
@@ -91,6 +90,29 @@ td,th{padding:.7rem .9rem;text-align:left} tbody tr{border-top:1px solid #ece8dc
     <label class="fld">ผู้รับเข้า<input name="recipient" class="inp" placeholder="ชื่อผู้ที่รับของเข้า" required></label>
     <label class="fld">หมายเหตุ<textarea name="note" class="inp" rows="2" maxlength="300" placeholder="เช่น ซื้อจากร้านไหน / ใบเสร็จเลขที่"></textarea></label>
     <div class="acts"><button type="button" class="btn plain" data-close>ยกเลิก</button><button class="btn">บันทึก</button></div>
+  </form>
+</dialog>
+
+<dialog id="dAdd" class="modal">
+  <form id="fAdd">
+    <h2 id="addTitle"></h2><p id="addLeft" class="sub"></p>
+    <label class="fld">จำนวนที่เพิ่ม<input name="quantity" type="number" min="1" value="1" class="inp" required></label>
+    <label class="fld">วันที่-เวลา<input name="when" type="datetime-local" class="inp" required></label>
+    <label class="fld">ผู้รับเข้า<input name="recipient" class="inp" placeholder="ชื่อผู้ที่พบ/รับของเพิ่ม" required></label>
+    <label class="fld">หมายเหตุ<textarea name="note" class="inp" rows="2" maxlength="300" placeholder="เช่น พบเพิ่มในกล่องเก่า"></textarea></label>
+    <div class="acts"><button type="button" class="btn plain" data-close>ยกเลิก</button><button class="btn">เพิ่มจำนวน</button></div>
+  </form>
+</dialog>
+
+<dialog id="dEdit" class="modal">
+  <form id="fEdit">
+    <h2>แก้ไขของรางวัล</h2><p class="sub">ถ้าแก้จำนวน ระบบจะบันทึกลงประวัติเป็น “ปรับยอด” ให้อัตโนมัติ</p>
+    <label class="fld">ชื่อของรางวัล<input name="name" class="inp" required></label>
+    <label class="fld">เปลี่ยนรูปภาพ (ไม่เลือก = ใช้รูปเดิม)<input name="image" type="file" accept="image/*" class="inp"><img id="editPrev" class="preview" alt="ตัวอย่างรูป"></label>
+    <label class="fld">จำนวนคงเหลือ<input name="stock" type="number" min="0" class="inp" required></label>
+    <label class="fld">วันหมดอายุ / สิ้นสุดประกัน<input name="warranty_date" type="date" class="inp"></label>
+    <label class="fld">หมายเหตุ<textarea name="note" class="inp" rows="2" maxlength="300"></textarea></label>
+    <div class="acts"><button type="button" class="btn plain" data-close>ยกเลิก</button><button class="btn">บันทึกการแก้ไข</button></div>
   </form>
 </dialog>
 
@@ -146,7 +168,8 @@ function card(r){
     ${r.note?`<p class="text-sm">${esc(r.note)}</p>`:''}
     <div class="flex flex-wrap gap-2"><span class="badge s-${c}">${l}</span>${soon?`<span class="badge s-Soon">อีก ${days} วันหมดอายุ</span>`:''}</div>
     <div class="flex justify-between text-sm"><span>คงเหลือ <b class="b text-xl">${r.stock}</b></span><span>${fmt(r.warranty_date)}</span></div>
-    <button class="btn blue" data-out="${r._id}" ${blocked?'disabled':''}>แจก</button>
+    <div class="flex gap-2"><button class="btn blue flex-1" data-out="${r._id}" ${blocked?'disabled':''}>แจก</button><button class="btn" data-add="${r._id}">+ เพิ่มจำนวน</button></div>
+    <div class="flex gap-2 text-sm"><button class="chip flex-1" data-edit="${r._id}">แก้ไข</button><button class="chip flex-1" data-del="${r._id}" style="color:#b0475b">ลบ</button></div>
   </article>`;
 }
 async function loadRewards(){
@@ -164,24 +187,39 @@ async function loadHistory(){
 }
 // Resize image in browser (keeps upload small, Vercel body limit is ~4.5 MB)
 const shrink=f=>new Promise(res=>{const i=new Image();i.onload=()=>{const k=Math.min(1,1000/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*k;c.height=i.height*k;c.getContext('2d').drawImage(i,0,0,c.width,c.height);c.toBlob(b=>res(b),'image/jpeg',.8)};i.onerror=()=>res(f);i.src=URL.createObjectURL(f)});
-const toBase64=blob=>new Promise(res=>{const r=new FileReader();r.onloadend=()=>res(r.result);r.readAsDataURL(blob)});
 
+const J={'Content-Type':'application/json'};
+const toBase64=blob=>new Promise(res=>{const r=new FileReader();r.onloadend=()=>res(r.result);r.readAsDataURL(blob)});
 $$('[data-tab]').forEach(b=>b.onclick=()=>{$$('[data-tab]').forEach(x=>x.classList.toggle('on',x===b));$('#stock').hidden=b.dataset.tab!=='stock';$('#history').hidden=b.dataset.tab!=='history';b.dataset.tab==='history'?loadHistory():loadRewards()});
 $$('[data-f]').forEach(b=>b.onclick=()=>{filter=b.dataset.f;$$('[data-f]').forEach(x=>x.classList.toggle('on',x===b));loadRewards()});
 $$('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
 $('#q').oninput=debounce(loadRewards); $('#hq').oninput=debounce(loadHistory);
 $('#fIn').image.onchange=e=>{const f=e.target.files[0],p=$('#prev');p.style.display=f?'block':'none';if(f)p.src=URL.createObjectURL(f)};
 $('#btnIn').onclick=()=>{$('#fIn').reset();$('#fIn').when.value=nowLocal();$('#prev').style.display='none';$('#dIn').showModal()};
-$('#grid').onclick=e=>{const b=e.target.closest('[data-out]');if(!b)return;current=rewards.find(r=>r._id===b.dataset.out);
-  $('#outTitle').textContent='แจก: '+current.name;$('#outLeft').textContent='คงเหลือ '+current.stock+' ชิ้น';
-  const f=$('#fOut');f.reset();f.quantity.max=current.stock;f.when.value=nowLocal();$('#dOut').showModal()};
+$('#grid').onclick=e=>{const g=a=>{const b=e.target.closest(`[data-${a}]`);return b&&rewards.find(r=>r._id===b.dataset[a])};let r;
+  if(r=g('out')){current=r;$('#outTitle').textContent='แจก: '+r.name;$('#outLeft').textContent='คงเหลือ '+r.stock+' ชิ้น';
+    const f=$('#fOut');f.reset();f.quantity.max=r.stock;f.when.value=nowLocal();$('#dOut').showModal()}
+  else if(r=g('add')){current=r;$('#addTitle').textContent='เพิ่มจำนวน: '+r.name;$('#addLeft').textContent='คงเหลือ '+r.stock+' ชิ้น';
+    const f=$('#fAdd');f.reset();f.when.value=nowLocal();$('#dAdd').showModal()}
+  else if(r=g('edit')){current=r;const f=$('#fEdit');f.reset();f.name.value=r.name;f.stock.value=r.stock;f.note.value=r.note||'';
+    f.warranty_date.value=r.warranty_date?r.warranty_date.slice(0,10):'';const p=$('#editPrev');p.src=r.image_url||'';p.style.display=r.image_url?'block':'none';$('#dEdit').showModal()}
+  else if(r=g('del')){if(confirm('ลบ “'+r.name+'” ออกจากคลังใช่ไหม?\\nประวัติรับ-แจกเดิมจะยังอยู่'))
+    api('/rewards/'+r._id,{method:'DELETE'}).then(()=>{toast('ลบเรียบร้อย');loadRewards()}).catch(x=>toast(x.message))}};
+$('#fEdit').image.onchange=e=>{const f=e.target.files[0],p=$('#editPrev');if(f){p.src=URL.createObjectURL(f);p.style.display='block'}};
+$('#fAdd').onsubmit=async e=>{e.preventDefault();const f=e.target;
+  try{await api(`/rewards/${current._id}/restock`,{method:'POST',headers:J,body:JSON.stringify({quantity:f.quantity.value,recipient:f.recipient.value,note:f.note.value,date:iso(f.when.value)})});
+    $('#dAdd').close();toast('เพิ่มจำนวนเรียบร้อย');loadRewards()}catch(err){toast(err.message)}};
+$('#fEdit').onsubmit=async e=>{e.preventDefault();const f=e.target;
+  try{const image=f.image.files[0]?await toBase64(await shrink(f.image.files[0])):'';
+    await api('/rewards/'+current._id,{method:'PUT',headers:J,body:JSON.stringify({name:f.name.value,stock:f.stock.value,warranty_date:f.warranty_date.value,note:f.note.value,image})});
+    $('#dEdit').close();toast('บันทึกการแก้ไขเรียบร้อย');loadRewards()}catch(err){toast(err.message)}};
 
 $('#fIn').onsubmit=async e=>{e.preventDefault();const f=e.target,btn=f.querySelector('.btn:not(.plain)');btn.disabled=true;
   try{
     let imgData='';
-    if(f.image.files[0]){const blob=await shrink(f.image.files[0]);imgData=await toBase64(blob)}
+    if(f.image.files[0]){imgData=await toBase64(await shrink(f.image.files[0]))}
     const payload={name:f.name.value,stock:f.stock.value,warranty_date:f.warranty_date.value,recipient:f.recipient.value,note:f.note.value,date:iso(f.when.value),image:imgData};
-    await api('/rewards',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+    await api('/rewards',{method:'POST',headers:J,body:JSON.stringify(payload)});
     $('#dIn').close();toast('รับเข้าเรียบร้อย');loadRewards()
   }catch(err){toast(err.message)}finally{btn.disabled=false}};
 $('#fOut').onsubmit=async e=>{e.preventDefault();const f=e.target;
