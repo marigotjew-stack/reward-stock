@@ -141,6 +141,87 @@ module.exports = async (req, res) => {
       return res.status(200).json({ ...reward, stock: reward.stock - qty });
     }
 
+    // ---------- เพิ่มจำนวนให้ของเดิม ----------
+    const restockMatch = path.match(/^\/api\/rewards\/([^/]+)\/restock$/);
+    if (restockMatch && method === 'POST') {
+      const rewardId = restockMatch[1];
+      if (!ObjectId.isValid(rewardId)) return res.status(404).json({ error: 'ไม่พบรายการ' });
+      const body = req.body || {};
+      const qty = parseInt(body.quantity, 10);
+      const recipient = (body.recipient || '').trim();
+
+      if (!(qty > 0)) return res.status(400).json({ error: 'จำนวนต้องมากกว่า 0' });
+      if (!recipient) return res.status(400).json({ error: 'กรุณากรอกชื่อผู้รับเข้า' });
+
+      const _id = new ObjectId(rewardId);
+      const upd = await db.collection('rewards').updateOne({ _id }, { $inc: { stock: qty } });
+      if (!upd.matchedCount) return res.status(404).json({ error: 'ไม่พบรายการ' });
+      const reward = await db.collection('rewards').findOne({ _id });
+
+      await db.collection('transactions').insertOne({
+        type: 'IN',
+        quantity: qty,
+        recipient,
+        note: (body.note || '').trim(),
+        name: reward.name,
+        reward_id: rewardId,
+        timestamp: body.date ? new Date(body.date).toISOString() : new Date().toISOString()
+      });
+
+      return res.status(200).json(reward);
+    }
+
+    // ---------- แก้ไข / ลบ ของรางวัล ----------
+    const itemMatch = path.match(/^\/api\/rewards\/([^/]+)$/);
+    if (itemMatch && (method === 'PUT' || method === 'DELETE')) {
+      const rewardId = itemMatch[1];
+      if (!ObjectId.isValid(rewardId)) return res.status(404).json({ error: 'ไม่พบรายการ' });
+      const _id = new ObjectId(rewardId);
+      const reward = await db.collection('rewards').findOne({ _id });
+      if (!reward) return res.status(404).json({ error: 'ไม่พบรายการ' });
+
+      if (method === 'DELETE') {
+        await db.collection('rewards').deleteOne({ _id });
+        return res.status(200).json({ ok: true }); // ประวัติเดิมยังอยู่ (เก็บชื่อไว้ในแต่ละรายการแล้ว)
+      }
+
+      const body = req.body || {};
+      const name = (body.name || '').trim();
+      const stock = parseInt(body.stock, 10);
+      if (!name) return res.status(400).json({ error: 'กรุณากรอกชื่อของรางวัล' });
+      if (!(stock >= 0)) return res.status(400).json({ error: 'จำนวนต้องเป็น 0 ขึ้นไป' });
+
+      const set = {
+        name,
+        stock,
+        note: (body.note || '').trim(),
+        warranty_date: body.warranty_date || null
+      };
+      if (body.image && body.image.startsWith('data:image')) {
+        const uploadRes = await cloudinary.uploader.upload(body.image, { folder: 'rewards_stock' });
+        set.image_url = uploadRes.secure_url;
+      }
+
+      await db.collection('rewards').updateOne({ _id }, { $set: set });
+
+      if (name !== reward.name) {
+        await db.collection('transactions').updateMany({ reward_id: rewardId }, { $set: { name } });
+      }
+      if (stock !== reward.stock) {
+        await db.collection('transactions').insertOne({
+          type: stock > reward.stock ? 'IN' : 'OUT',
+          quantity: Math.abs(stock - reward.stock),
+          recipient: 'ปรับยอด (แก้ไขโดยผู้ดูแล)',
+          note: `แก้จำนวนจาก ${reward.stock} เป็น ${stock}`,
+          name,
+          reward_id: rewardId,
+          timestamp: new Date().toISOString()
+        });
+      }
+
+      return res.status(200).json({ ...reward, ...set });
+    }
+
     if (path === '/api/transactions' && method === 'GET') {
       let txList = await db.collection('transactions').find({}).sort({ timestamp: -1 }).toArray();
       if (q) {
