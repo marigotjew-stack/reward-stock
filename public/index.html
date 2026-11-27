@@ -59,6 +59,10 @@ td,th{padding:.7rem .9rem;text-align:left} tbody tr{border-top:1px solid #ece8dc
   </header>
 
   <section id="stock">
+    <div id="sum" class="card p-5 mb-6 flex flex-wrap items-end gap-x-10 gap-y-2">
+      <div><div class="text-sm">คงเหลือรวมทั้งหมด</div><div class="b text-4xl leading-tight"><span id="sumTotal">0</span> <span class="text-base">ชิ้น</span></div></div>
+      <div class="text-sm pb-1"><div>จำนวนรายการ <b class="b" id="sumItems">0</b> รายการ</div><div id="sumExp" style="color:#b0475b"></div></div>
+    </div>
     <div class="flex flex-wrap gap-3 mb-6 items-center">
       <input id="q" class="inp" style="max-width:320px" placeholder="ค้นหาชื่อของรางวัล" aria-label="ค้นหา">
       <button class="chip on" data-f="all">ทั้งหมด</button>
@@ -172,7 +176,14 @@ function card(r){
     <div class="flex gap-2 text-sm"><button class="chip flex-1" data-edit="${r._id}">แก้ไข</button><button class="chip flex-1" data-del="${r._id}" style="color:#b0475b">ลบ</button></div>
   </article>`;
 }
-async function loadRewards(){
+async function loadSummary(){try{
+  const all=(!$('#q').value&&filter==='all')?rewards:await api('/rewards');
+  const total=all.reduce((n,r)=>n+r.stock,0),exp=all.filter(r=>r.status==='Expired').reduce((n,r)=>n+r.stock,0);
+  $('#sumTotal').textContent=total.toLocaleString('th-TH');$('#sumItems').textContent=all.length;
+  $('#sumExp').textContent=exp?'ในจำนวนนี้หมดอายุแล้ว '+exp+' ชิ้น':'';
+}catch(e){}}
+async function loadRewards(){await loadRewardsList();loadSummary()}
+async function loadRewardsList(){
   try{
     rewards=await api(`/rewards?q=${encodeURIComponent($('#q').value)}&filter=${filter}`);
     $('#grid').innerHTML=rewards.map(card).join('')||'<p class="col-span-full">ยังไม่มีของรางวัล กด “+ รับเข้า” เพื่อเพิ่มรายการแรก</p>';
